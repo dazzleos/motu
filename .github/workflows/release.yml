@@ -1,7 +1,7 @@
 # Tests and builds Motu on every push and pull request. On pushes to the
-# default branch it publishes its archive, icon, screenshot and catalogue
-# (apps.json) as the "latest" release: one of the sources Dazzle's
-# catalogue lists, from which Settings installs and updates Motu.
+# default branch it publishes it for the store to list, from which
+# Settings installs and updates Motu: as every app of Dazzle's does, with
+# Dazzle's workflow (dazzleos/dazzle, .github/workflows/app.yml).
 name: Release
 
 on:
@@ -20,115 +20,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
 
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      # Zig as Dazzle's scripts/zig pins it. Dazzle itself is fetched as
-      # build.zig.zon pins it.
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
-
-      - name: Test
-        run: zig build test --summary new
-
-      # Signed with the key Dazzle's apps are (and Settings trusts).
-      - name: Build
-        env:
-          DAZZLE_SIGNING_KEY: ${{ secrets.DAZZLE_SIGNING_KEY }}
-        run: |
-          zig build
-          ls -l zig-out/apps
-
-      # Handed to the publish job (and kept a day: the release keeps
-      # them).
-      - uses: actions/upload-artifact@v4
-        with:
-          name: motu
-          path: zig-out/apps/
-          if-no-files-found: error
-          retention-days: 1
-
-  publish:
-    needs: build
-    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
-    runs-on: ubuntu-24.04
+  release:
+    uses: dazzleos/dazzle/.github/workflows/app.yml@main
+    with:
+      title: Motu
     permissions:
       contents: write
-    concurrency:
-      group: publish
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: motu
-          path: dist
-
-      # One release, "latest", replaced by each build: Dazzle's catalogue
-      # lists its download link, which stays the same.
-      - name: Replace the latest release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          short=$(echo "$GITHUB_SHA" | cut -c1-7)
-          echo "The latest build of Motu, from commit $short ($(date -u +%Y-%m-%d)). Install it from Settings, Software, on Dazzle." > notes.md
-          gh release delete latest --cleanup-tag --yes || true
-          gh release create latest dist/* \
-            --target "$GITHUB_SHA" --title "Motu (latest build, $short)" \
-            --notes-file notes.md --latest
-
-      # Each build also as a release of its own, tagged by its commit,
-      # which the store (dazzleos/store) lists: its files stay as they are
-      # (the latest release's are replaced by the next build's). The ten
-      # newest are kept.
-      - name: A release of this build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          short=$(echo "$GITHUB_SHA" | cut -c1-7)
-          tag="build-$short"
-          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" dist/* \
-            --target "$GITHUB_SHA" --title "Motu (build $short)" \
-            --notes "The build of Motu from commit $short, as dazzleos/store lists it." --latest=false
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("build-"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
-            while read -r old; do gh release delete "$old" --cleanup-tag --yes; done
-
-      # The store lists this build at once (not at its next scheduled run,
-      # which GitHub often runs late or not at all). STORE_TOKEN: a token
-      # that may start dazzleos/store's workflows; without it, the store
-      # lists the build when it next runs.
-      - name: Have the store list it
-        env:
-          GH_TOKEN: ${{ secrets.STORE_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "No STORE_TOKEN: the store lists this build when it next runs"
-            exit 0
-          fi
-          gh workflow run store.yml -R dazzleos/store
-
-  # The snap, for Linux (see snap/snapcraft.yaml): built for both
-  # architectures, and kept as the run's artifacts for two weeks.
-  snap:
-    needs: build # nothing is packed unless the tests pass
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: snapcore/action-build@v1
-        id: snap
-      - uses: actions/upload-artifact@v4
-        with:
-          name: motu-snap-${{ matrix.arch }}
-          path: ${{ steps.snap.outputs.snap }}
-          retention-days: 14
+    secrets: inherit
