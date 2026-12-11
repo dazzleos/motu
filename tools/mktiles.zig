@@ -32,15 +32,15 @@ pub fn main(init: std.process.Init) !void {
         }
         const see_through = textures.stripSeeThrough(@intCast(i));
         const layout = if (see_through)
-            texture.mipmapLayoutOf(.rgba4444, textures.strip_width, textures.strip_height, textures.mip_levels)
+            texture.mipmapLayoutOf(.bgra4444, textures.strip_width, textures.strip_height, textures.mip_levels)
         else
-            texture.mipmapLayoutOf(.rgb565, textures.strip_width, textures.strip_height, textures.mip_levels);
+            texture.mipmapLayoutOf(.bgr565, textures.strip_width, textures.strip_height, textures.mip_levels);
         const out = try arena.alloc(u8, layout.size);
         @memset(out, 0);
         if (see_through)
-            try texture.uploadMipmapsOf(arena, .rgba4444, out, px, textures.strip_width, textures.strip_height, textures.mip_levels, .colour, textures.pack4444)
+            try texture.uploadMipmapsOf(arena, .bgra4444, out, px, textures.strip_width, textures.strip_height, textures.mip_levels, .colour, textures.pack4444)
         else
-            try texture.uploadMipmapsOf(arena, .rgb565, out, px, textures.strip_width, textures.strip_height, textures.mip_levels, .colour, textures.pack565);
+            try texture.uploadMipmapsOf(arena, .bgr565, out, px, textures.strip_width, textures.strip_height, textures.mip_levels, .colour, textures.pack565);
         try write(init.io, cwd, args[1 + i], try deflate(arena, out));
     }
     const icons = try arena.alloc(u32, textures.palette.len * textures.icon_size * textures.icon_size);

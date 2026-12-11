@@ -83,7 +83,7 @@ pub const Upscaler = struct {
             .viewport = viewport,
             .scissor = scissor,
             .texture = .{ .handle = u.image.?.handle, .config = .{
-                .type = gpu.Format.xrgb8888.textureType(),
+                .format = .xrgb8888,
                 .width = size[0],
                 .height = size[1],
                 .mag_filter = .linear,

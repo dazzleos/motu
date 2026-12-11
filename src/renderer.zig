@@ -57,7 +57,7 @@ const tile_strips = [blocks.Tile.strips][]const u8{ @embedFile("tiles-0.bin"), @
 
 /// Strip `strip`'s format: 16 bits a texel (see textures.stripSeeThrough).
 fn stripFormat(strip: usize) gpu.Format {
-    return if (textures.stripSeeThrough(@intCast(strip))) .rgba4444 else .rgb565;
+    return if (textures.stripSeeThrough(@intCast(strip))) .bgra4444 else .bgr565;
 }
 
 /// A strip as the GPU has it: a buffer of its texels (on Dazzle, sampled
@@ -87,7 +87,7 @@ fn stripConfig(strip: usize) gpu.texture.Config {
     const layout = stripLayout(strip);
     return .{
         .offset = layout.base,
-        .type = stripFormat(strip).textureType(),
+        .format = stripFormat(strip),
         .width = textures.strip_width,
         .height = textures.strip_height,
         .mag_filter = .linear,
